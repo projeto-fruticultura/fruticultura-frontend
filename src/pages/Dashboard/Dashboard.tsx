@@ -17,6 +17,7 @@ import { AppShell } from '@/components/app/AppShell'
 import { AlertasPainel, type EstadoAlertas } from '@/components/app/dashboard/AlertasPainel'
 import { LeiturasTabela, type LinhaLeitura } from '@/components/app/dashboard/LeiturasTabela'
 import { PrecosMercado } from '@/components/app/dashboard/PrecosMercado'
+import { PrevisaoProdutividade } from '@/components/app/dashboard/PrevisaoProdutividade'
 import { FeedbackMessage } from '@/components/ui/FeedbackMessage'
 import { useAuth } from '@/context/AuthContext'
 import { ApiError } from '@/services/api'
@@ -522,6 +523,9 @@ export default function Dashboard() {
             <div className="mt-4">
               <AlertasPainel estado={alertasProducao} />
             </div>
+
+            {/* Carrega sozinho: 404 ou erro aqui não afeta o restante do Dashboard. */}
+            <PrevisaoProdutividade />
 
             <PrecosMercado />
           </section>

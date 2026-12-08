@@ -237,3 +237,15 @@ export interface PrevisaoPrecoResposta {
   unidade?: string
   aviso?: string
 }
+
+// GET /produtividade/previsoes: previsão municipal de produtividade (experimental, não é por lote).
+export interface PrevisaoProdutividadeResposta {
+  municipio: string
+  produto: string
+  anoPrevisao: number
+  produtividadePrevistaTHa: number
+  metodo: string
+  status: 'EXPERIMENTAL'
+  unidade: 't/ha'
+  aviso?: string
+}
