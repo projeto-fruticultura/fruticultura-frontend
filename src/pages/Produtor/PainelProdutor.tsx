@@ -15,6 +15,7 @@ import {
   Truck,
 } from 'lucide-react'
 import { MetricCard } from '@/components/app/dashboard/MetricCard'
+import { PrevisaoProdutividade } from '@/components/app/dashboard/PrevisaoProdutividade'
 import { MonitoramentoProdutor } from '@/components/app/produtor/MonitoramentoProdutor'
 import { AppShell } from '@/components/app/AppShell'
 import {
@@ -547,6 +548,8 @@ export default function PainelProdutor() {
             sensores={sensores}
           />
         </section>
+
+        <PrevisaoProdutividade />
 
         <section
           className={`${cartao} mt-4`}

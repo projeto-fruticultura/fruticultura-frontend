@@ -10,6 +10,7 @@ import {
   MUNICIPIO_PADRAO,
   PREVISAO_INDISPONIVEL,
   SEM_PREVISAO,
+  complementoAviso,
   descreverMetodo,
   formatarProdutividade,
   mensagemErroProdutividade,
@@ -63,6 +64,8 @@ export function PrevisaoProdutividade() {
   const carregando = consulta?.chave !== chave
   const dados = carregando ? null : (consulta?.dados ?? null)
   const erro = carregando ? '' : (consulta?.erro ?? '')
+  // Sem repetir "Estimativa experimental", que o texto do front já diz.
+  const avisoBackend = complementoAviso(dados?.aviso)
 
   return (
     <section className={`${cartao} mt-4`} aria-labelledby="previsao-produtividade" aria-busy={carregando}>
@@ -143,7 +146,7 @@ export function PrevisaoProdutividade() {
 
           <div className="mt-4">
             <FeedbackMessage variant="info">
-              {`Estimativa experimental e regional: vale para o município como um todo, não para o seu lote ou propriedade. A produtividade real depende do manejo, do clima e da safra. Use como referência, não como garantia.${dados.aviso ? ` ${dados.aviso}` : ''}`}
+              {`Estimativa experimental e regional: vale para o município como um todo, não para o seu lote ou propriedade. A produtividade real depende do manejo, do clima e da safra. Use como referência, não como garantia.${avisoBackend ? ` ${avisoBackend}` : ''}`}
             </FeedbackMessage>
           </div>
         </>

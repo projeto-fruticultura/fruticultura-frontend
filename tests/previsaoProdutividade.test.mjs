@@ -7,6 +7,7 @@ import {
   MUNICIPIO_PADRAO,
   PREVISAO_INDISPONIVEL,
   SEM_PREVISAO,
+  complementoAviso,
   descreverMetodo,
   formatarProdutividade,
   mensagemErroProdutividade,
@@ -65,4 +66,25 @@ test('404 vira "sem previsão"; falha de rede e 503 viram indisponível', () => 
   assert.equal(mensagemErroProdutividade(400, 'Informe municipio, produto e ano válido (AAAA).'),
     'Informe municipio, produto e ano válido (AAAA).')
   assert.equal(mensagemErroProdutividade(500, ''), PREVISAO_INDISPONIVEL)
+})
+
+test('aviso do backend não repete "Estimativa experimental"', () => {
+  const avisoBackend =
+    'Estimativa experimental. A procedência e a consistência dos dados históricos ainda dependem de auditoria.'
+  assert.equal(
+    complementoAviso(avisoBackend),
+    'A procedência e a consistência dos dados históricos ainda dependem de auditoria.',
+  )
+  assert.equal(complementoAviso('ESTIMATIVA EXPERIMENTAL.  Dados em revisão.'), 'Dados em revisão.')
+  assert.equal(complementoAviso('Estimativa experimental.'), '')
+  assert.equal(complementoAviso('Estimativa experimental'), '')
+  // Só remove a frase inteira: não corta "Estimativa experimental, regional..." no meio.
+  assert.equal(
+    complementoAviso('Estimativa experimental, regional e sem auditoria.'),
+    'Estimativa experimental, regional e sem auditoria.',
+  )
+  assert.equal(complementoAviso('Dados em revisão.'), 'Dados em revisão.')
+  assert.equal(complementoAviso(undefined), '')
+  assert.equal(complementoAviso(null), '')
+  assert.equal(complementoAviso('   '), '')
 })

@@ -35,6 +35,20 @@ export function formatarProdutividade(valorTHa: number) {
   return `${valorTHa.toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 1 })} t/ha`
 }
 
+const semAcento = (texto: string) =>
+  texto.toLocaleLowerCase('pt-BR').normalize('NFD').replace(/[̀-ͯ]/g, '')
+
+// O front já diz que é estimativa experimental: do aviso do backend fica só o que ele acrescenta
+// (ex.: "Estimativa experimental. A procedência ... dependem de auditoria." -> "A procedência ...").
+// Só remove a primeira frase se ela for exatamente "Estimativa experimental": não corta frase no meio.
+export function complementoAviso(aviso: string | null | undefined) {
+  const texto = aviso?.trim() ?? ''
+  const fimPrimeiraFrase = texto.search(/[.!]/)
+  const primeira = fimPrimeiraFrase === -1 ? texto : texto.slice(0, fimPrimeiraFrase)
+  if (semAcento(primeira.trim()) !== 'estimativa experimental') return texto
+  return fimPrimeiraFrase === -1 ? '' : texto.slice(fimPrimeiraFrase + 1).trim()
+}
+
 interface RespostaParcial {
   municipio?: unknown
   produto?: unknown
