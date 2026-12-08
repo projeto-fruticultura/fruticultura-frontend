@@ -10,6 +10,7 @@ import {
   YAxis,
 } from "recharts";
 import { AppShell } from "@/components/app/AppShell";
+import { PrevisaoPrecoGoiaba } from "@/components/app/mercado/PrevisaoPrecoGoiaba";
 import {
   Campo,
   EstadoVazio,
@@ -121,6 +122,9 @@ export default function Mercado() {
             </p>
           </div>
         </section>
+
+        {/* Carrega sozinha: falha ou 503 aqui não afeta as cotações abaixo. */}
+        <PrevisaoPrecoGoiaba />
 
         <section className={cartao} aria-labelledby="filtros-mercado">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">

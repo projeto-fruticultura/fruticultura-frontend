@@ -210,3 +210,30 @@ export interface PrecoResposta {
   historico: PrecoRegistro[]
   desatualizado?: boolean
 }
+
+// GET /mercado/previsao-preco: métricas do modelo de preço da goiaba (experimental).
+export interface PrevisaoPrecoMetrica {
+  algoritmo: string
+  maeRKg: number
+  rmseRKg: number
+  mapePct: number
+  r2: number
+}
+
+export interface PrevisaoPrecoResposta {
+  modelo: string
+  algoritmoVencedor: string
+  totalSemanas: number
+  divisaoTemporal: { treino: string; teste: string }
+  metricasVencedor: PrevisaoPrecoMetrica
+  comparativoAlgoritmos: PrevisaoPrecoMetrica[]
+  previsaoProximaSemana: {
+    dataUltimaCotacao: string
+    precoAtualRKg: number
+    precoPrevistoRKg: number
+    variacaoPrevistaPct: number
+  }
+  status: 'EXPERIMENTAL'
+  unidade?: string
+  aviso?: string
+}
