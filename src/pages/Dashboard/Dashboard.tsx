@@ -22,12 +22,22 @@ import { FeedbackMessage } from '@/components/ui/FeedbackMessage'
 import { useAuth } from '@/context/AuthContext'
 import { ApiError } from '@/services/api'
 import { alertaService } from '@/services/alertaService'
+import { culturaService } from '@/services/culturaService'
 import { leituraService } from '@/services/leituraService'
 import { loteService } from '@/services/loteService'
 import { propriedadeService } from '@/services/propriedadeService'
 import { sensorService } from '@/services/sensorService'
 import { dashboardService, type DashboardResumo, type DashboardMedias } from '@/services/dashboardService'
-import type { Leitura, Lote, Paginacao, PropriedadeResumo, Sensor } from '@/types/api'
+import {
+  OPCOES_PERIODO,
+  filtrarLotes,
+  filtrarSensores,
+  montarFiltrosProducao,
+  type ErrosPeriodo,
+  type FiltrosLeituraProducao,
+  type PeriodoFiltro,
+} from '@/lib/filtrosProducao'
+import type { Cultura, Leitura, Lote, Paginacao, PropriedadeResumo, Sensor } from '@/types/api'
 
 type DashboardTab = 'overview' | 'production'
 
@@ -37,11 +47,8 @@ interface Catalogo {
   sensores: Sensor[]
 }
 
-interface FiltrosAplicados {
-  propriedadeId?: number
-  loteId?: number
-  sensorId?: number
-}
+// Ids, cultura e período (periodo OU de/ate), já validados por montarFiltrosProducao.
+type FiltrosAplicados = FiltrosLeituraProducao
 
 interface EstadoLeituras {
   carregando: boolean
@@ -74,7 +81,12 @@ function montarLinhas(leituras: Leitura[], catalogo: Catalogo, agora: number): L
 
 async function buscarAlertas(filtros: FiltrosAplicados = {}): Promise<EstadoAlertas> {
   try {
-    const resposta = await alertaService.listar({ propriedadeId: filtros.propriedadeId, loteId: filtros.loteId })
+    // Sem período: os alertas mostram a situação atual.
+    const resposta = await alertaService.listar({
+      propriedadeId: filtros.propriedadeId,
+      loteId: filtros.loteId,
+      culturaId: filtros.culturaId,
+    })
     const alertas = filtros.sensorId
       ? resposta.alertas.filter((alerta) => alerta.sensorId === filtros.sensorId)
       : resposta.alertas
@@ -106,6 +118,13 @@ export default function Dashboard() {
   const [propriedadeFiltro, setPropriedadeFiltro] = useState('')
   const [loteFiltro, setLoteFiltro] = useState('')
   const [sensorFiltro, setSensorFiltro] = useState('')
+  const [culturas, setCulturas] = useState<Cultura[]>([])
+  const [culturasErro, setCulturasErro] = useState(false)
+  const [culturaFiltro, setCulturaFiltro] = useState('')
+  const [periodoFiltro, setPeriodoFiltro] = useState<PeriodoFiltro>('todo')
+  const [deFiltro, setDeFiltro] = useState('')
+  const [ateFiltro, setAteFiltro] = useState('')
+  const [errosPeriodo, setErrosPeriodo] = useState<ErrosPeriodo>({})
   const [producaoIniciada, setProducaoIniciada] = useState(false)
   const [aplicados, setAplicados] = useState<FiltrosAplicados>({})
   const [producao, setProducao] = useState<EstadoLeituras>({ carregando: false, erro: '', linhas: [] })
@@ -189,26 +208,53 @@ export default function Dashboard() {
     setAlertasProducao(await pedidoAlertas)
   }
 
+  // Culturas só são usadas nesta aba. Se falharem, o filtro fica indisponível e o resto da aba segue normal.
+  async function carregarCulturas() {
+    try {
+      setCulturas(await culturaService.listar())
+      setCulturasErro(false)
+    } catch {
+      setCulturasErro(true)
+    }
+  }
+
   function abrirAba(aba: DashboardTab) {
     setActiveTab(aba)
     if (aba === 'production' && !producaoIniciada) {
       setProducaoIniciada(true)
+      void carregarCulturas()
       void carregarProducao(aplicados, 1)
     }
   }
 
   function aplicarFiltros() {
-    const filtros: FiltrosAplicados = {
-      propriedadeId: propriedadeFiltro ? Number(propriedadeFiltro) : undefined,
-      loteId: loteFiltro ? Number(loteFiltro) : undefined,
-      sensorId: sensorFiltro ? Number(sensorFiltro) : undefined,
+    const resultado = montarFiltrosProducao({
+      propriedadeId: propriedadeFiltro,
+      loteId: loteFiltro,
+      sensorId: sensorFiltro,
+      culturaId: culturaFiltro,
+      periodo: periodoFiltro,
+      de: deFiltro,
+      ate: ateFiltro,
+    })
+    // Período personalizado inválido: mostra o erro nos campos e não chama a API.
+    if (!resultado.ok) {
+      setErrosPeriodo(resultado.erros)
+      return
     }
-    setAplicados(filtros)
-    void carregarProducao(filtros, 1)
+    setErrosPeriodo({})
+    setAplicados(resultado.leituras)
+    void carregarProducao(resultado.leituras, 1)
   }
 
   function mudarPropriedade(valor: string) {
     setPropriedadeFiltro(valor)
+    setLoteFiltro('')
+    setSensorFiltro('')
+  }
+
+  function mudarCultura(valor: string) {
+    setCulturaFiltro(valor)
     setLoteFiltro('')
     setSensorFiltro('')
   }
@@ -218,19 +264,20 @@ export default function Dashboard() {
     setSensorFiltro('')
   }
 
+  function mudarPeriodo(valor: string) {
+    setPeriodoFiltro(valor as PeriodoFiltro)
+    setErrosPeriodo({})
+  }
+
   const lotesDoFiltro = useMemo(
-    () => (propriedadeFiltro ? lotes.filter((lote) => String(lote.propriedadeId) === propriedadeFiltro) : lotes),
-    [lotes, propriedadeFiltro],
+    () => filtrarLotes(lotes, propriedadeFiltro, culturaFiltro),
+    [lotes, propriedadeFiltro, culturaFiltro],
   )
 
-  const sensoresDoFiltro = useMemo(() => {
-    if (loteFiltro) return sensores.filter((sensor) => String(sensor.loteId) === loteFiltro)
-    if (propriedadeFiltro) {
-      const idsDosLotes = new Set(lotesDoFiltro.map((lote) => lote.id))
-      return sensores.filter((sensor) => idsDosLotes.has(sensor.loteId))
-    }
-    return sensores
-  }, [sensores, loteFiltro, propriedadeFiltro, lotesDoFiltro])
+  const sensoresDoFiltro = useMemo(
+    () => filtrarSensores(sensores, lotesDoFiltro, loteFiltro, Boolean(propriedadeFiltro || culturaFiltro)),
+    [sensores, lotesDoFiltro, loteFiltro, propriedadeFiltro, culturaFiltro],
+  )
 
   const totals = useMemo(
     () => ({
@@ -470,7 +517,7 @@ export default function Dashboard() {
                 <h2 id="dashboard-filters-title" className="text-sm font-semibold">Filtrar por:</h2>
               </div>
 
-              <div className="mt-4 grid gap-3 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.9fr)_minmax(0,0.9fr)_auto] lg:items-end">
+              <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 xl:items-end">
                 <FilterSelect
                   id="dashboard-propriedade"
                   label="Propriedade"
@@ -481,6 +528,21 @@ export default function Dashboard() {
                   <option value="">Todas as propriedades</option>
                   {propriedades.map((propriedade) => (
                     <option key={propriedade.id} value={String(propriedade.id)}>{propriedade.nome}</option>
+                  ))}
+                </FilterSelect>
+
+                <FilterSelect
+                  id="dashboard-cultura"
+                  label="Cultura"
+                  value={culturaFiltro}
+                  onChange={mudarCultura}
+                  disabled={carregando || culturasErro}
+                >
+                  <option value="">{culturasErro ? 'Culturas indisponíveis' : 'Todas as culturas'}</option>
+                  {culturas.map((cultura) => (
+                    <option key={cultura.id} value={String(cultura.id)}>
+                      {cultura.variedade ? `${cultura.nome} (${cultura.variedade})` : cultura.nome}
+                    </option>
                   ))}
                 </FilterSelect>
 
@@ -498,11 +560,54 @@ export default function Dashboard() {
                   ))}
                 </FilterSelect>
 
+                <FilterSelect
+                  id="dashboard-periodo"
+                  label="Período das leituras"
+                  value={periodoFiltro}
+                  onChange={mudarPeriodo}
+                  describedBy="dashboard-periodo-ajuda"
+                >
+                  {OPCOES_PERIODO.map((opcao) => (
+                    <option key={opcao.valor} value={opcao.valor}>{opcao.texto}</option>
+                  ))}
+                </FilterSelect>
+              </div>
+
+              {periodoFiltro === 'personalizado' ? (
+                <fieldset className="mt-3 grid gap-3 sm:grid-cols-2 lg:max-w-xl">
+                  <legend className="sr-only">Período personalizado</legend>
+                  <DateField
+                    id="dashboard-de"
+                    label="De"
+                    value={deFiltro}
+                    erro={errosPeriodo.de}
+                    onChange={(valor) => {
+                      setDeFiltro(valor)
+                      setErrosPeriodo({})
+                    }}
+                  />
+                  <DateField
+                    id="dashboard-ate"
+                    label="Até"
+                    value={ateFiltro}
+                    erro={errosPeriodo.ate}
+                    onChange={(valor) => {
+                      setAteFiltro(valor)
+                      setErrosPeriodo({})
+                    }}
+                  />
+                </fieldset>
+              ) : null}
+
+              <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <p id="dashboard-periodo-ajuda" className="text-xs leading-5 text-[#526158]">
+                  O período filtra só as leituras. Os alertas mostram sempre a situação atual.
+                </p>
                 <button
                   type="button"
                   onClick={aplicarFiltros}
                   disabled={producao.carregando}
-                  className="min-h-11 rounded-xl bg-[#009B4D] px-5 text-sm font-semibold text-white transition hover:bg-[#008844] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#009B4D]/20 disabled:cursor-not-allowed disabled:opacity-60"
+                  className="min-h-11 shrink-0 rounded-xl bg-[#009B4D] px-5 text-sm font-semibold text-white transition hover:bg-[#008844] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#009B4D]/20 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   Aplicar filtros
                 </button>
@@ -541,12 +646,16 @@ interface FilterSelectProps {
   value: string
   onChange: (value: string) => void
   disabled?: boolean
+  describedBy?: string
   children: ReactNode
 }
 
 FilterSelect.displayName = 'FilterSelect'
 
-function FilterSelect({ id, label, value, onChange, disabled = false, children }: FilterSelectProps) {
+const classeCampoFiltro =
+  'min-h-11 w-full rounded-xl border border-[#dce4df] bg-[#f6f8f7] px-3 text-sm text-[#35453c] outline-none transition focus:border-[#009B4D] focus:ring-4 focus:ring-[#009B4D]/10 disabled:cursor-not-allowed disabled:opacity-60'
+
+function FilterSelect({ id, label, value, onChange, disabled = false, describedBy, children }: FilterSelectProps) {
   return (
     <label htmlFor={id} className="block">
       <span className="mb-1.5 block text-xs font-semibold text-[#526158]">{label}</span>
@@ -555,10 +664,43 @@ function FilterSelect({ id, label, value, onChange, disabled = false, children }
         value={value}
         onChange={(event) => onChange(event.target.value)}
         disabled={disabled}
-        className="min-h-11 w-full rounded-xl border border-[#dce4df] bg-[#f6f8f7] px-3 text-sm text-[#35453c] outline-none transition focus:border-[#009B4D] focus:ring-4 focus:ring-[#009B4D]/10 disabled:cursor-not-allowed disabled:opacity-60"
+        aria-describedby={describedBy}
+        className={classeCampoFiltro}
       >
         {children}
       </select>
     </label>
+  )
+}
+
+interface DateFieldProps {
+  id: string
+  label: string
+  value: string
+  erro?: string
+  onChange: (value: string) => void
+}
+
+// Data AAAA-MM-DD (dia UTC no backend). O erro fica ligado ao campo e não depende só da cor.
+function DateField({ id, label, value, erro, onChange }: DateFieldProps) {
+  const erroId = `${id}-erro`
+  return (
+    <div>
+      <label htmlFor={id} className="mb-1.5 block text-xs font-semibold text-[#526158]">{label}</label>
+      <input
+        id={id}
+        type="date"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        aria-invalid={erro ? true : undefined}
+        aria-describedby={erro ? erroId : undefined}
+        className={`${classeCampoFiltro} ${erro ? 'border-red-600' : ''}`}
+      />
+      {erro ? (
+        <p id={erroId} role="alert" className="mt-1 text-xs font-medium text-red-700">
+          {erro}
+        </p>
+      ) : null}
+    </div>
   )
 }

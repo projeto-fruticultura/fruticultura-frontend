@@ -163,6 +163,11 @@ export interface LeiturasFiltros {
   sensorId?: number
   loteId?: number
   propriedadeId?: number
+  culturaId?: number
+  // periodo OU de/ate, nunca os dois (o backend responde 400). Datas AAAA-MM-DD, dias UTC, inclusivos.
+  periodo?: '24h' | '7d' | '30d'
+  de?: string
+  ate?: string
   pagina?: number
   limite?: number
 }
